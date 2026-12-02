@@ -822,8 +822,7 @@ async function uploadPhoto(file) {
     {
       method: "POST",
       headers: {
-        "apikey": SUPABASE_ANON,
-        "Authorization": `Bearer ${SUPABASE_ANON}`,
+        "apikey": SUPABASE_ANON,   // 公開用キーは apikey だけで送る（Bearer では送らない・2026-12）
         "Content-Type": "image/jpeg",
       },
       body: compressed,
