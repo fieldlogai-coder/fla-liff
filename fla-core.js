@@ -8,7 +8,7 @@
   const SUPA_URL  = "https://qxeqaqnzbsuykmzwkvhx.supabase.co";
   // 公開用キー（ブラウザに置いてよいキー）。apikey ヘッダだけで送り、Authorization: Bearer では送らない（2026-12）。
   // 新しい Publishable キー（sb_publishable_…）に差し替えるのは、公開（⑥）の前に本人が行う。ここ1か所だけ直せば全画面に効く。
-  const SUPA_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4ZXFhcW56YnN1eWttendrdmh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQxNDQzNDQsImV4cCI6MjA4OTcyMDM0NH0.jbXmGxpT2ZZ5DtB590-5GH-Pt3ofVNIsysL-ybq1v18";
+  const SUPA_ANON = "sb_publishable_Y_qIiHu05fLQxMQU1f1r_g_iLcWpq4O";
   const AUTH_FN   = `${SUPA_URL}/functions/v1/auth-session`;
 
   let flaToken    = "";   // Supabase JWT（auth-session 発行・role=authenticated）
