@@ -16,7 +16,7 @@
 //
 // 必要な secret: ANTHROPIC_API_KEY / LINE_CHANNEL_ACCESS_TOKEN（本体）/ OPS_CHANNEL_SECRET・OPS_CHANNEL_ACCESS_TOKEN（運営）/ OPS_LINE_USER_ID
 // 任意: LINE_AI_MODE（draft|on|off）/ SUPPORT_MODEL（初期値 claude-sonnet-5-5）
-// verify_jwt=false で公開する。①は service role キー（Authorization: Bearer）で、②は LINE の署名で身元を確かめる。
+// verify_jwt=false で公開する。line-webhook からはサーバーのキー（apikey。古い形の Authorization: Bearer も可）で、サポートの Webhook は LINE の署名で身元を確かめる。
 // GET は設定の有無だけ返す（値は出さない）。
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk@1.3.0";
@@ -25,7 +25,21 @@ import { MANUAL_SNAPSHOT } from "./knowledge.ts";
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+// サーバーのキー：新しい Secret キー（SUPABASE_SECRET_KEYS の "default"）を優先し、無ければ古い service_role（2026-12）
+function pickNamedKey(jsonText: string | undefined): string {
+  if (!jsonText) return "";
+  try {
+    const obj = JSON.parse(jsonText) as Record<string, unknown>;
+    if (typeof obj?.default === "string" && obj.default) return obj.default;
+    const first = Object.values(obj ?? {}).find((v) => typeof v === "string" && v);
+    return typeof first === "string" ? first : "";
+  } catch { return ""; }
+}
+const NEW_SECRET_KEY = pickNamedKey(Deno.env.get("SUPABASE_SECRET_KEYS"));
+const LEGACY_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const SERVER_KEY = NEW_SECRET_KEY || LEGACY_SERVICE_ROLE_KEY;
+/** line-webhook から届いたキーが、新旧どちらかのサーバーのキーと一致するか */
+const isServerKey = (v: string) => !!v && ((!!NEW_SECRET_KEY && v === NEW_SECRET_KEY) || (!!LEGACY_SERVICE_ROLE_KEY && v === LEGACY_SERVICE_ROLE_KEY));
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const CHANNEL_SECRET = Deno.env.get("OPS_CHANNEL_SECRET") ?? "";
 // 返信は、受け取ったアカウントのトークンでしかできない
@@ -44,7 +58,7 @@ const HUMAN_HOLD_HOURS = 24;         // 担当に回したあと、AI が黙っ�
 const PER_HOUR_LIMIT = 30;           // 1人1時間あたりの AI 応答の上限
 const KEEP_DAYS = 90;                // 会話の記録を残す日数
 
-const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+const sb = createClient(SUPABASE_URL, SERVER_KEY);
 const claude = new Anthropic({ apiKey: ANTHROPIC_API_KEY || "unset" }); // 未設定でも起動はする（GET で未設定と分かる）
 
 // ── 使い方ガイド（1時間ごとに取り直す。取れなければ予備の写し）──
@@ -355,9 +369,11 @@ Deno.serve(async (req) => {
   const body = await req.text();
 
   // ② 本体（line-webhook から）
+  // line-webhook からは apikey（新）か Authorization: Bearer（旧）でサーバーのキーが届く。どちらかが一致すれば通す
   const auth = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const apikey = req.headers.get("apikey") ?? "";
   if (!req.headers.get("x-line-signature")) {
-    if (!auth || auth !== SUPABASE_SERVICE_ROLE_KEY) return new Response("unauthorized", { status: 401 });
+    if (!isServerKey(apikey) && !isServerKey(auth)) return new Response("unauthorized", { status: 401 });
     let parsed: Record<string, unknown> = {};
     try { parsed = JSON.parse(body); } catch { return new Response("bad request", { status: 400 }); }
     if (parsed.action !== "main") return new Response("bad request", { status: 400 });

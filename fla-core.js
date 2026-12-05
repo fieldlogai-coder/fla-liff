@@ -6,7 +6,9 @@
   "use strict";
 
   const SUPA_URL  = "https://qxeqaqnzbsuykmzwkvhx.supabase.co";
-  const SUPA_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4ZXFhcW56YnN1eWttendrdmh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQxNDQzNDQsImV4cCI6MjA4OTcyMDM0NH0.jbXmGxpT2ZZ5DtB590-5GH-Pt3ofVNIsysL-ybq1v18";
+  // 公開用キー（ブラウザに置いてよいキー）。apikey ヘッダだけで送り、Authorization: Bearer では送らない（2026-12）。
+  // 新しい Publishable キー（sb_publishable_…）に差し替えるのは、公開（⑥）の前に本人が行う。ここ1か所だけ直せば全画面に効く。
+  const SUPA_ANON = "sb_publishable_Y_qIiHu05fLQxMQU1f1r_g_iLcWpq4O";
   const AUTH_FN   = `${SUPA_URL}/functions/v1/auth-session`;
 
   let flaToken    = "";   // Supabase JWT（auth-session 発行・role=authenticated）
@@ -82,11 +84,12 @@
     if (flaToken && Date.now() < flaTokenExp - 60000) return flaToken;
     const idToken = liff.getIDToken();
     if (!idToken) throw new Error("IDトークンを取得できません（再ログインしてください）");
-    // auth-session(EF) は Authorization の anon JWT だけで通る。apikey を送ると CORS 許可ヘッダ外で
-    // プリフライトに弾かれる（"Load failed"）ため、ここでは apikey を付けない。
+    // auth-session(EF) は「Verify JWT」オフで公開しており、キーなしで通る（身元は LINE の ID トークンで確かめる）。
+    // apikey を送ると CORS 許可ヘッダ外でプリフライトに弾かれる（"Load failed"）ため付けない。
+    // 公開用キーは Bearer では送らない（新しい Publishable キーは JWT ではないため・2026-12）。
     const res = await fetch(AUTH_FN, {
       method: "POST",
-      headers: { "Authorization": `Bearer ${SUPA_ANON}`, "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id_token: idToken }),
     });
     if (!res.ok) {
@@ -118,7 +121,7 @@
     } catch (_e) { /* 記録失敗は無視 */ }
   }
 
-  // REST 呼び出し: apikey=anon 据え置き、Authorization=user JWT。401（期限切れ等）は1回だけ再取得して再試行。
+  // REST 呼び出し: apikey=公開用キー、Authorization=user JWT。401（期限切れ等）は1回だけ再取得して再試行。
   // path は "/workers?..." のように /rest/v1 以下を渡す。init は fetch と同じ（method/headers/body）。
   // ※ 写真アップロード(Storage) は anon のままにしたい箇所があるため、それは本ヘルパーを通さないこと。
   async function rest(path, init = {}) {
