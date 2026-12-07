@@ -9,7 +9,7 @@
 
 ```
 お客さん ─▶ 本体 LINE ─▶ line-webhook（日報の操作中でない & 分からない文字）
-                              │ POST {action:"main"}（service role キー）
+                              │ POST {action:"main"}（Secret キーを apikey ヘッダで）
                               ▼
                          support-bot ─▶ Claude API
                               │ 本体アカウントから返事 ／ 担当が必要なら運営アカウントで運営に知らせる
@@ -33,10 +33,27 @@
 
 ## 置き場所
 
-- support-bot：このフォルダ（`index.ts` / `knowledge.ts` / `migration.sql`）。Supabase の関数 `support-bot`
+- support-bot：このフォルダ（`index.ts` / `knowledge.ts` / `knowledge.short.ts` / `migration.sql`）。Supabase の関数 `support-bot`
+  - `knowledge.ts`：全文の予備の写し（`knowledge-extract.mjs` が作る）
+  - `knowledge.short.ts`：本番に公開している短い予備の写し（手で直す）
 - line-webhook の変更：非公開リポジトリ `fieldlog-ai` のブランチ `claude/fla-automated-support-pfegow`
   - 本番で動いていた版（v71）を取り込み、22行（`askSupportAi` とその呼び出し）だけ足したもの
 - 「困ったときは」ボタン：`fla-support.js`（問い合わせ先を本体 @165bmpmn に変更）
+
+## 公開（本番の support-bot）
+
+本番は `index.ts` と `knowledge.short.ts`（公開時に `knowledge.ts` という名前にする）の組み合わせで公開している。リポジトリの外の一時フォルダで組み立てる。
+
+```powershell
+$W = "<一時フォルダ>"
+New-Item -ItemType Directory -Path "$W\supabase\functions\support-bot"
+Copy-Item server\support-bot\index.ts "$W\supabase\functions\support-bot\index.ts"
+Copy-Item server\support-bot\knowledge.short.ts "$W\supabase\functions\support-bot\knowledge.ts"
+supabase functions deploy support-bot --no-verify-jwt --use-api --project-ref qxeqaqnzbsuykmzwkvhx --workdir $W
+```
+
+- Verify JWT はオフ。line-webhook からは Secret キー（`SUPABASE_SECRET_KEYS`）を `apikey` ヘッダで受け付ける（Bearer は受け付けない）
+- 公開は本人の承認の後に行う
 
 ## Secret
 
