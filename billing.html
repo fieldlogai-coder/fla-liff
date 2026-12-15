@@ -34,6 +34,15 @@
     .b-draft{background:#f0eee6;color:#8a887f;}
     .b-issued{background:var(--ok-bg);color:var(--ok-ink);}
     .b-void{background:#fdecea;color:var(--warn);}
+    .b-wait{background:#fff4e0;color:#a25b00;}
+    .b-sub{background:#e8f0fb;color:#2b5aa0;}
+    .b-late{background:#fdecea;color:var(--warn);font-weight:600;}
+    .sub-card .sub-row{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);}
+    .sub-card .sub-row:last-of-type{border-bottom:none;}
+    .sub-card .sub-row .k{color:var(--sub);min-width:84px;}
+    .sub-card .sub-row .v{font-weight:600;margin-left:auto;text-align:right;}
+    .sub-card .sub-row input,.sub-card .sub-row select{font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;}
+    .link-btn{background:none;border:none;color:var(--sub);text-decoration:underline;font-size:12px;padding:4px;cursor:pointer;}
 
     .site-card{cursor:pointer;}
     .site-card:active{transform:scale(.99);}
@@ -144,7 +153,7 @@
     #pv-custom .fla-inv{transform-origin:0 0;}
     /* 運営の「見るだけ」（?support=会社ID・お客さんの許可がある間だけ） */
     .support-bar{position:sticky;top:0;z-index:50;background:#5b3fd0;color:#fff;font-size:13px;line-height:1.6;padding:8px 14px;text-align:center;}
-    body.support-mode .add-btn, body.support-mode #master-btn, body.support-mode #dt-actions,
+    body.support-mode .add-btn, body.support-mode #master-btn, body.support-mode #dt-actions, body.support-mode .draft-btn, body.support-mode .sub-act,
     body.support-mode #pv-edit-start, body.support-mode #pv-edit-bar, body.support-mode #pdf-mail, body.support-mode [data-fla-snap]{display:none !important;}
     body.pv-custom-on #screen-print .sheet{display:none !important;} /* 指定書式のときは共通様式を出さない（画面・印刷とも） */
     .pv-note{font-size:12px;color:var(--sub);text-align:center;margin:8px auto 0;max-width:760px;line-height:1.7;}
@@ -202,9 +211,9 @@
 <!-- ① 請求一覧 -->
 <div id="screen-list" class="screen">
   <div class="card" id="profile-card"></div>
+  <button class="btn add-btn" style="margin-bottom:6px" onclick="startNew()">＋ 今月の請求をつくる</button>
   <div class="sec-label">請求一覧</div>
   <div id="inv-list"></div>
-  <button class="btn add-btn" style="margin-top:6px" onclick="startNew()">＋ 今月の請求をつくる</button>
 </div>
 
 <!-- ② 現場選択 -->
@@ -325,6 +334,7 @@
     <button class="btn btn-ghost" onclick="goBack()">修正する</button>
     <button class="btn btn-primary" onclick="openIssue()">この内容で発行する</button>
   </div>
+  <button class="btn btn-ghost draft-btn" style="margin-top:10px" onclick="saveDraft()">下書きに保存して、あとで続ける</button>
 </div>
 
 <!-- ④ 出来高（請負）入力 -->
@@ -406,6 +416,7 @@
     <button class="btn btn-ghost" onclick="goBack()">修正する</button>
     <button class="btn btn-primary" onclick="openIssue()">この内容で発行する</button>
   </div>
+  <button class="btn btn-ghost draft-btn" style="margin-top:10px" onclick="saveDraft()">下書きに保存して、あとで続ける</button>
 </div>
 
 <!-- ⑥ 完了 -->
@@ -421,6 +432,7 @@
       <span class="muted">税込</span><span style="font-size:22px;font-weight:600">¥<span id="done-total">0</span></span>
     </div>
   </div>
+  <div class="card" id="done-submit" style="display:none"></div>
   <div class="muted" style="text-align:center;margin:6px 0 12px">内容を直すと、新しい版として履歴に残ります。</div>
   <button class="btn" style="margin-bottom:8px" onclick="printFromDone()">📄 請求書を表示・PDFで送る</button>
   <button class="btn btn-ghost" onclick="toList()">請求一覧へもどる</button>
@@ -444,6 +456,10 @@
       <div class="r"><span>消費税（10%）</span><span>¥<span id="dt-tax">0</span></span></div>
       <div class="r total"><span>税込 請求額</span><span class="big">¥<span id="dt-total">0</span></span></div>
     </div>
+  </div>
+  <div id="dt-submit-wrap" style="display:none">
+    <div class="sec-label">提出と受付</div>
+    <div class="card sub-card" id="dt-submit"></div>
   </div>
   <div class="sec-label">改訂履歴（最新が正）</div>
   <div class="card" id="dt-history"></div>
@@ -552,6 +568,22 @@
       <select id="pf-close"><option value="31">末日</option><option value="25">25日</option><option value="20">20日</option><option value="15">15日</option><option value="10">10日</option><option value="5">5日</option></select>
     </label>
     <label class="fl2 mt">インボイス登録番号（任意）<input id="pf-reg" type="text" placeholder="T0000000000000" /></label>
+  </div>
+  <div class="sec-label" id="pf-submit-label">請求書の提出</div>
+  <div class="card" id="pf-submit-card">
+    <div class="muted">提出期限を入れると、発行した請求書に期限が付き、期限が近いとLINEでお知らせします。</div>
+    <div class="grid2" style="margin-top:8px">
+      <label class="fl2 m0">提出期限（締め日の）
+        <select id="pf-sub-off"><option value="">決まっていない</option><option value="0">同じ月の</option><option value="1">翌月の</option><option value="2">翌々月の</option></select>
+      </label>
+      <label class="fl2 m0">日
+        <select id="pf-sub-day"><option value="">—</option></select>
+      </label>
+    </div>
+    <label class="fl2 mt">出し方
+      <select id="pf-sub-method"><option value="">決まっていない</option><option value="email">メール</option><option value="portal">元請のシステム</option><option value="paper">紙（郵送・持参）</option><option value="other">その他</option></select>
+    </label>
+    <label class="fl2 mt">メモ（宛先・注意など。任意）<input id="pf-sub-note" type="text" placeholder="例：工事部 〇〇様あて・原本は郵送" /></label>
   </div>
   <div class="sec-label">この元請の現場</div>
   <div class="card">
@@ -679,6 +711,7 @@ let workTypeList = []; // 工種（常用）
 let sel = null;       // 選択中: { site, primeName, type, …, periodStart, periodEnd, existingDraftId, reviseInvoiceId }
 let detailInv = null; // 詳細画面で表示中の請求（改訂/取消の対象）
 let submitting = false;
+let submitCols = true;  // 提出・受付の欄（migration 20261215120000）が DB にあるか。無ければ提出まわりを出さない
 
 // ── REST 薄ヘルパー（fla-core の FLA.rest） ─────────────────────────────
 const rGet  = (p)        => FLA.rest(p);
@@ -696,6 +729,7 @@ const rDel  = (p)        => FLA.rest(p, { method:"DELETE" });
     await FLA.ensureToken();
     await boot();
     await openPdfFromQuery();
+    await openFromQuery();
   } catch (e) {
     if (e && e.code === "NOT_REGISTERED") {
       document.getElementById("loading").innerHTML = FLA.notRegisteredHtml();
@@ -768,19 +802,19 @@ function renderProfile() {
 
 // ── ① 請求一覧 ─────────────────────────────────────────────────────────
 async function loadInvoices() {
-  const res = await rGet(`/billing_invoices?select=id,invoice_number,status,total_amount,period_end,sites(name),prime_contractors(name),billing_invoice_revisions(revision_no)&order=created_at.desc&limit=50`);
+  const base = "id,invoice_number,status,total_amount,period_end,paid_on,sites(name),prime_contractors(name),billing_invoice_revisions(revision_no)";
+  let res = submitCols ? await rGet(`/billing_invoices?select=${base},submit_due_on,submitted_at,accepted_at&order=created_at.desc&limit=50`) : null;
+  if (!res || res.status === 400) { submitCols = false; res = await rGet(`/billing_invoices?select=${base}&order=created_at.desc&limit=50`); }
   const el = document.getElementById("inv-list");
   if (!res.ok) { el.innerHTML = '<div class="empty">取得に失敗しました</div>'; return; }
   const rows = await res.json();
   if (!rows.length) { el.innerHTML = '<div class="empty">請求はまだありません。<br>「今月の請求をつくる」から始めてください。</div>'; return; }
   el.innerHTML = rows.map(r => {
     const maxRev = (r.billing_invoice_revisions || []).reduce((m, x) => Math.max(m, x.revision_no || 0), 0);
-    let st;
-    if (r.status === "void") st = ["b-void", "取消"];
-    else if (r.status === "issued") st = maxRev >= 2 ? ["b-draft", `第${maxRev}版`] : ["b-issued", "発行済み"];
-    else st = ["b-draft", "下書き"];
+    const st = invProgress(r);
+    const ver = r.status === "issued" && maxRev >= 2 ? `<span class="badge b-draft" style="margin-left:4px">第${maxRev}版</span>` : "";
     const no = r.invoice_number ? `No.${esc(r.invoice_number)}　` : "";
-    const tap = r.status !== "draft" ? ` onclick="openDetail('${r.id}')" style="cursor:pointer"` : "";
+    const tap = r.status === "draft" ? ` onclick="resumeDraft('${r.id}')" style="cursor:pointer"` : ` onclick="openDetail('${r.id}')" style="cursor:pointer"`;
     const dim = r.status === "void" ? "opacity:.55;" : "";
     return `<div class="card"${tap}><div class="inv-row" style="${dim}">
       <div class="inv-main">
@@ -788,12 +822,41 @@ async function loadInvoices() {
         <div class="inv-sub">${esc(r.sites?.name ?? "")}　${no}${fmtDate(r.period_end)}締</div>
       </div>
       <div style="text-align:right">
-        <div class="inv-amt">¥${fmt(r.total_amount ?? 0)}</div>
-        <span class="badge ${st[0]}">${st[1]}</span>
+        <div class="inv-amt">${r.status === "draft" && r.total_amount == null ? '<span class="muted" style="font-size:12px">つづきから</span>' : "¥" + fmt(r.total_amount ?? 0)}</div>
+        <span class="badge ${st[0]}">${st[1]}</span>${ver}
       </div>
     </div></div>`;
   }).join("");
 }
+
+// 請求の進み具合（一番大事な1つだけを出す）：取消／下書き／未提出（期限）／受付待ち／受付済み／入金済み
+function invProgress(r) {
+  if (r.status === "void") return ["b-void", "取消"];
+  if (r.status === "draft") return ["b-draft", "下書き"];
+  if (r.paid_on) return ["b-issued", "入金済み"];
+  if (!submitCols) return ["b-issued", "発行済み"];
+  if (r.accepted_at) return ["b-issued", "受付済み"];
+  if (r.submitted_at) return ["b-sub", "提出済み・受付待ち"];
+  if (r.submit_due_on) {
+    const left = daysUntil(r.submit_due_on);
+    if (left < 0) return ["b-late", `未提出・期限を${-left}日過ぎ`];
+    if (left === 0) return ["b-late", "未提出・今日が期限"];
+    return [left <= 3 ? "b-wait" : "b-draft", `未提出・期限 ${fmtDate(r.submit_due_on)}`];
+  }
+  return ["b-wait", "未提出"];
+}
+function todayYmd() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function daysUntil(ymd) { const [y, m, d] = ymd.split("-").map(Number); const [ty, tm, td] = todayYmd().split("-").map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86400000); }
+// 提出期限 ＝ 締め日の offset ヶ月後の day 日（31 は末日。その月に無い日も末日）。決まりが無ければ null
+function dueFromRule(periodEnd, offset, day) {
+  if (offset == null || day == null || !periodEnd) return null;
+  const [y, m] = periodEnd.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + Number(offset), 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  const dd = Math.min(Number(day), last);
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+}
+const SUBMIT_METHODS = { email: "メール", portal: "元請のシステム", paper: "紙（郵送・持参）", other: "その他" };
 
 // ── ② 現場選択 ─────────────────────────────────────────────────────────
 async function startNew() {
@@ -910,6 +973,9 @@ async function loadNippoSummary() {
   } catch (e) { console.error("[nippo]", e); }
 }
 function applyNippo() {
+  const used = (sel.lines || []).find(l => l.fromNippo);
+  if (used) { toast(`日報の集計は「${used.workTypeName}」の明細に入れています。2回入れると人工が二重になります`, true); return; }
+  sel.nippoPending = true;
   document.getElementById("jw-ff").value = String(nippo.full);
   document.getElementById("jw-fh").value = String(nippo.half);
   recomputeJoyo();
@@ -966,7 +1032,8 @@ function addJoyoLine() {
     toast("この工種は明細に追加済みです（明細をタップすると直せます）", true); return false;
   }
   const wt = workTypeList.find(w => String(w.id) === String(wtId));
-  sel.lines.push({ workTypeId: wtId, workTypeName: wt ? wt.name : "常用", ...f });
+  sel.lines.push({ workTypeId: wtId, workTypeName: wt ? wt.name : "常用", ...f, fromNippo: !!sel.nippoPending });
+  sel.nippoPending = false;
   ["jw-ff","jw-fh"].forEach(id => document.getElementById(id).value = "0");
   ["jw-mat","jw-ppl","jw-days"].forEach(id => document.getElementById(id).value = "");
   renderJoyoLines();
@@ -976,6 +1043,7 @@ function addJoyoLine() {
 function editJoyoLine(i) {
   if (formHasJoyoInput() && !addJoyoLine()) return;   // 入力中の工種を先に明細へ退避
   const l = sel.lines.splice(i, 1)[0];
+  sel.nippoPending = !!l.fromNippo;
   document.getElementById("jw-type").value = l.workTypeId;
   document.getElementById("jw-ff").value = String(l.ff);
   document.getElementById("jw-fh").value = String(l.fh);
@@ -1101,12 +1169,15 @@ function goConfirmJoyo() {
     </div>`).join("");
   renderAdjust();   // 調整行の表示＋税抜/税/税込の確定（調整込み）
   renderExtraInputs("cj-extra");
+  showDraftBtn();
   showScreen("confirm-joyo");
 }
 
 // ── 詳細（発行済み/取消）＋ 改訂/取消 ──────────────────────────────────
 async function openDetail(id) {
-  const res = await rGet(`/billing_invoices?id=eq.${id}&select=*,sites(name),prime_contractors(name),billing_invoice_lines(*),billing_invoice_revisions(revision_no,change_note,total_amount,created_at)`);
+  const sel1 = `*,sites(name),prime_contractors(name${submitCols ? ",submit_method" : ""}),billing_invoice_lines(*),billing_invoice_revisions(revision_no,change_note,total_amount,created_at)`;
+  let res = await rGet(`/billing_invoices?id=eq.${id}&select=${sel1}`);
+  if (submitCols && res.status === 400) { submitCols = false; res = await rGet(`/billing_invoices?id=eq.${id}&select=*,sites(name),prime_contractors(name),billing_invoice_lines(*),billing_invoice_revisions(revision_no,change_note,total_amount,created_at)`); }
   if (!res.ok) { toast("取得に失敗しました", true); return; }
   const rows = await res.json();
   if (!rows.length) return;
@@ -1139,6 +1210,7 @@ async function openDetail(id) {
   document.getElementById("dt-actions").style.display = issued ? "grid" : "none";
   document.getElementById("dt-voided").style.display = issued ? "none" : "block";
   document.getElementById("dt-print").style.display = issued ? "block" : "none";
+  renderSubmitCard(inv);
   showScreen("detail");
 }
 
@@ -1146,11 +1218,38 @@ async function openDetail(id) {
 async function reviseInvoice() {
   const inv = detailInv;
   if (!inv || inv.status !== "issued") return;
+  await loadInvoiceIntoForm(inv, "revise");
+}
+
+// 下書きを開いて続きから（段階1）：保存した明細を入力画面に戻す。発行すると同じ下書きがそのまま請求書になる
+async function resumeDraft(id) {
+  if (cu.support) { toast("下書きは、お客さんの画面でだけ開けます"); return; }
+  const res = await rGet(`/billing_invoices?id=eq.${id}&select=*,sites(name),prime_contractors(name),billing_invoice_lines(*)`);
+  if (!res.ok) { toast("下書きを開けませんでした。通信状態を確認して、もう一度お試しください", true); return; }
+  const inv = (await res.json())[0];
+  if (!inv || inv.status !== "draft") { toast("この下書きは見つかりません", true); await loadInvoices(); return; }
+  if (!(inv.billing_invoice_lines || []).length) {
+    // 明細が無い下書き（発行の途中で止まったもの）は、現場を選んだところから
+    const site = { id: inv.site_id, name: inv.sites?.name ?? "", prime_contractor_id: inv.prime_contractor_id, prime_contractors: { name: inv.prime_contractors?.name } };
+    siteList = [site];
+    await selectSite(site.id);
+    return;
+  }
+  await loadInvoiceIntoForm(inv, "draft");
+  toast("下書きの続きから開きました");
+}
+
+// 請求書（発行済み＝改訂／下書き＝続き）を入力画面に読み込む
+async function loadInvoiceIntoForm(inv, mode) {
   const rlines = (inv.billing_invoice_lines || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   if (!rlines.length) { toast("明細がありません", true); return; }
-  const line = rlines.find(l => l.mode === "A2_rate") ?? rlines[0];   // A2があれば請負・なければ常用
+  const line = rlines.find(l => l.mode === "A2_rate") ?? rlines.find(l => l.mode === "A1_unit") ?? rlines[0];   // A2があれば請負・なければ常用
   const site = { id: inv.site_id, name: inv.sites?.name ?? "", prime_contractor_id: inv.prime_contractor_id, prime_contractors: { name: inv.prime_contractors?.name } };
-  sel = { site, primeName: inv.prime_contractors?.name ?? "未設定", periodStart: inv.period_start, periodEnd: inv.period_end, existingDraftId: null, reviseInvoiceId: inv.id, extraFields: inv.extra_fields || {}, primeReq: [] };
+  const xf = { ...(inv.extra_fields || {}) };
+  const draftMeta = xf._draft || {};
+  delete xf._draft;
+  sel = { site, primeName: inv.prime_contractors?.name ?? "未設定", periodStart: inv.period_start, periodEnd: inv.period_end,
+          existingDraftId: mode === "draft" ? inv.id : null, reviseInvoiceId: mode === "revise" ? inv.id : null, extraFields: xf, primeReq: [] };
   // 既存の調整行（direct）は確認画面の調整リストへロード
   sel.adjustments = rlines.filter(l => l.mode === "direct")
     .map(l => ({ label: l.description ?? "調整", amount: l.amount ?? 0 }));
@@ -1183,7 +1282,9 @@ async function reviseInvoice() {
     // 既存の全A1明細を「追加した明細」に載せる（タップで個別に直す）
     const a1 = (inv.billing_invoice_lines || []).filter(l => l.mode === "A1_unit")
       .slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    const nippoWt = draftMeta.nippo_work_type_id ?? null;
     sel.lines = a1.map(l => ({
+      fromNippo: nippoWt != null && String(nippoWt) === String(l.work_type_id),
       workTypeId: l.work_type_id,
       workTypeName: l.description ?? (workTypeList.find(w => String(w.id) === String(l.work_type_id))?.name ?? "常用"),
       ff: Number(l.jinku_full ?? 0), fh: Number(l.jinku_half ?? 0),
@@ -1197,6 +1298,7 @@ async function reviseInvoice() {
     renderJoyoLines();
     await onWorkTypeChange();
     showScreen("joyo");
+    if (mode === "draft") loadNippoSummary();   // 下書きの続きでも日報の集計を出す（入れずみなら2回目は止める）
   }
 }
 
@@ -1294,8 +1396,146 @@ function goConfirm() {
   document.getElementById("cf-line").textContent = fmt(sel.amount);
   renderAdjust();   // 調整行の表示＋税抜/税/税込の確定（調整込み）
   renderExtraInputs("cf-extra");
+  showDraftBtn();
   showScreen("confirm");
 }
+
+// ── 下書きの保存（段階1）──────────────────────────────────────────────────
+// 確認画面の内容を「下書き」の請求書として保存する。番号は付かない。発行の時は同じ下書きを使う
+function showDraftBtn() {
+  const on = !(sel && sel.reviseInvoiceId);
+  document.querySelectorAll(".draft-btn").forEach(b => { b.style.display = on ? "" : "none"; });
+}
+function buildLines(invoiceId) {
+  const baseLines = sel.type === "joyo"
+    ? sel.lines.map((l, i) => ({
+        company_id: cu.companyId, invoice_id: invoiceId, site_id: sel.site.id,
+        work_type_id: l.workTypeId, mode: "A1_unit", description: l.workTypeName,
+        jinku_full: l.ff, jinku_half: l.fh, unit_price: l.unitPrice, half_price: l.halfPrice,
+        material_amount: l.material, sort_order: i }))
+    : [{ company_id: cu.companyId, invoice_id: invoiceId, site_id: sel.site.id,
+        work_type_id: sel.contract.work_type_id, mode: "A2_rate", description: sel.workLabel,
+        contract_id: sel.contract.id, progress_pct: sel.pct, amount: sel.amount, sort_order: 0 }];
+  const adjLines = (sel.adjustments ?? []).map((a, i) => ({
+    company_id: cu.companyId, invoice_id: invoiceId, site_id: sel.site.id,
+    mode: "direct", description: a.label, amount: a.amount, sort_order: baseLines.length + i }));
+  return baseLines.concat(adjLines);
+}
+async function ensureDraftRow() {
+  if (sel.existingDraftId) return sel.existingDraftId;
+  const ir = await rPost(`/billing_invoices`, {
+    company_id: cu.companyId,
+    invoice_type: sel.type === "joyo" ? "joyo_other" : "ukeoi",
+    prime_contractor_id: sel.site.prime_contractor_id, site_id: sel.site.id,
+    period_start: sel.periodStart, period_end: sel.periodEnd,
+    tax_category: "taxable", status: "draft",
+  });
+  if (!ir.ok) { console.error("[draft]", ir.status, await ir.text().catch(()=> "")); throw new Error("下書きの作成に失敗しました"); }
+  sel.existingDraftId = (await ir.json())[0].id;   // 失敗しても次は同じ下書きを使う（孤児の下書きを増やさない）
+  return sel.existingDraftId;
+}
+function draftExtraFields() {
+  const xf = { ...(sel.extraOverride || collectExtraFields()) };
+  const nl = sel.type === "joyo" ? (sel.lines || []).find(l => l.fromNippo) : null;
+  if (nl) xf._draft = { nippo_work_type_id: nl.workTypeId };
+  return xf;
+}
+async function saveDraft() {
+  if (submitting || !sel || sel.reviseInvoiceId) return;
+  if ((sel.subtotal ?? 0) < 0) { toast("値引きが大きすぎます（税抜合計がマイナスです）。調整行を直してください", true); return; }
+  submitting = true;
+  try {
+    const invoiceId = await ensureDraftRow();
+    const dr = await rDel(`/billing_invoice_lines?invoice_id=eq.${invoiceId}`);
+    if (!dr.ok) throw new Error("下書きの保存に失敗しました。もう一度お試しください");
+    const xr = await rPatch(`/billing_invoices?id=eq.${invoiceId}`, { extra_fields: draftExtraFields(), invoice_type: sel.type === "joyo" ? "joyo_other" : "ukeoi" });
+    if (!xr.ok) console.error("[draft extra]", xr.status);
+    const lr = await rPost(`/billing_invoice_lines`, buildLines(invoiceId), "return=minimal");
+    if (!lr.ok) { console.error("[draft line]", lr.status, await lr.text().catch(()=> "")); throw new Error("下書きの明細を保存できませんでした。もう一度お試しください"); }
+    toast("下書きに保存しました。請求一覧の「下書き」から続けられます");
+    await backToList();
+  } catch (e) { toast(e.message || "下書きの保存に失敗しました", true); }
+  finally { submitting = false; }
+}
+
+// ── 提出と受付の記録（段階1）──────────────────────────────────────────────
+// 発行した直後に、元請の決まりから提出期限を入れる（決まりが無い・欄が無いときは何もしない）
+async function setDueFromPrime(invoiceId, primeId, periodEnd) {
+  if (!submitCols) return null;
+  try {
+    const r = await rGet(`/prime_contractors?id=eq.${primeId}&select=submit_month_offset,submit_day,submit_method,submit_note`);
+    if (!r.ok) { if (r.status === 400) submitCols = false; return null; }
+    const p = (await r.json())[0] || {};
+    const due = dueFromRule(periodEnd, p.submit_month_offset, p.submit_day);
+    if (due) {
+      const pr = await rPatch(`/billing_invoices?id=eq.${invoiceId}&submit_due_on=is.null`, { submit_due_on: due });
+      if (!pr.ok) console.error("[due]", pr.status);
+    }
+    return { due, method: p.submit_method || null, note: p.submit_note || "" };
+  } catch (e) { console.error("[due]", e); return null; }
+}
+function renderDoneSubmit(info) {
+  const el = document.getElementById("done-submit");
+  if (!submitCols || !info) { el.style.display = "none"; return; }
+  const due = info.due ? `提出期限は <b>${fmtDateJa(info.due)}</b>（${(() => { const d = daysUntil(info.due); return d < 0 ? `<span style="color:var(--warn)">${-d}日過ぎています</span>` : d === 0 ? "今日" : `あと${d}日`; })()}）です。` : "この元請の提出期限は、まだ決まっていません（マスタの元請で入れられます）。";
+  const how = info.method ? `出し方：${esc(SUBMIT_METHODS[info.method] || info.method)}${info.note ? "・" + esc(info.note) : ""}` : "";
+  el.innerHTML = `<div style="font-weight:600;margin-bottom:4px">次は、元請に出します</div>
+    <div class="muted" style="line-height:1.7">${due}${how ? "<br>" + how : ""}<br>出したら「提出した」を押してください。受付の確認と入金まで、一覧で追えます。</div>
+    <button class="btn btn-ghost sub-act" style="margin-top:10px" onclick="openDetail(lastIssuedId)">提出を記録する</button>`;
+  el.style.display = "block";
+}
+function renderSubmitCard(inv) {
+  const wrap = document.getElementById("dt-submit-wrap"), el = document.getElementById("dt-submit");
+  if (!submitCols || inv.status !== "issued" || !("submitted_at" in inv)) { wrap.style.display = "none"; return; }
+  wrap.style.display = "block";
+  const dueTxt = inv.submit_due_on ? fmtDateJa(inv.submit_due_on) + (inv.submitted_at ? "" : (() => { const d = daysUntil(inv.submit_due_on); return d < 0 ? `（${-d}日過ぎ）` : d === 0 ? "（今日）" : `（あと${d}日）`; })()) : "決まっていない";
+  const rows = [];
+  rows.push(`<div class="sub-row"><span class="k">提出期限</span><span class="v">${dueTxt}</span></div>`);
+  if (!inv.submitted_at) rows.push(`<div class="sub-row sub-act"><span class="k">期限を変える</span>
+    <input type="date" id="sub-due" value="${inv.submit_due_on || ""}" onchange="saveDue(this.value)" style="margin-left:auto" aria-label="提出期限を変える" /></div>`);
+  if (!inv.submitted_at) {
+    rows.push(`<div class="sub-row"><span class="k">提出</span><span class="v" style="color:#a25b00">まだ出していません</span></div>
+      <div class="sub-act" style="margin-top:10px">
+        <label class="fl2 m0">出し方<select id="sub-method">${Object.entries(SUBMIT_METHODS).map(([k, v]) => `<option value="${k}"${k === (inv.prime_contractors?.submit_method || "email") ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label class="fl2 mt">メモ（任意）<input id="sub-note" type="text" placeholder="例：〇〇様にメールで送付" /></label>
+        <button class="btn btn-primary" style="margin-top:10px" onclick="markSubmitted()">元請に提出した</button>
+      </div>`);
+  } else {
+    const how = inv.submitted_method ? (SUBMIT_METHODS[inv.submitted_method] || inv.submitted_method) : "";
+    rows.push(`<div class="sub-row"><span class="k">提出</span><span class="v">${fmtDateJa(inv.submitted_at)}${how ? "・" + esc(how) : ""}</span></div>`);
+    if (inv.submitted_note) rows.push(`<div class="sub-row"><span class="k">メモ</span><span class="v" style="font-weight:400">${esc(inv.submitted_note)}</span></div>`);
+    if (!inv.accepted_at) {
+      rows.push(`<div class="sub-row"><span class="k">受付</span><span class="v" style="color:#2b5aa0">元請の受付を待っています</span></div>
+        <button class="btn btn-primary sub-act" style="margin-top:10px" onclick="markAccepted()">元請が受け付けた</button>
+        <div style="text-align:right"><button class="link-btn sub-act" onclick="undoSubmitted()">「提出した」を取り消す</button></div>`);
+    } else {
+      rows.push(`<div class="sub-row"><span class="k">受付</span><span class="v">${fmtDateJa(inv.accepted_at)}</span></div>
+        <div style="text-align:right"><button class="link-btn sub-act" onclick="undoAccepted()">「受け付けた」を取り消す</button></div>`);
+    }
+  }
+  el.innerHTML = rows.join("");
+}
+async function patchSubmit(body, okMsg) {
+  if (!detailInv || submitting) return;
+  submitting = true;
+  try {
+    const r = await rPatch(`/billing_invoices?id=eq.${detailInv.id}`, body);
+    if (!r.ok) { console.error("[submit]", r.status); throw new Error("記録できませんでした。通信状態を確認して、もう一度お試しください"); }
+    toast(okMsg);
+    await openDetail(detailInv.id);
+    loadInvoices();
+  } catch (e) { toast(e.message, true); }
+  finally { submitting = false; }
+}
+function saveDue(v) { patchSubmit({ submit_due_on: v || null }, v ? "提出期限を " + fmtDateJa(v) + " にしました" : "提出期限を外しました"); }
+function markSubmitted() {
+  const method = document.getElementById("sub-method").value || null;
+  const note = (document.getElementById("sub-note").value || "").trim() || null;
+  patchSubmit({ submitted_at: new Date().toISOString(), submitted_method: method, submitted_note: note }, "提出を記録しました。受け付けられたら、もう一度ここで押してください");
+}
+function markAccepted() { patchSubmit({ accepted_at: new Date().toISOString() }, "受付を記録しました。あとは入金を待つだけです"); }
+function undoSubmitted() { if (confirm("「提出した」の記録を取り消しますか？")) patchSubmit({ submitted_at: null, submitted_method: null, submitted_note: null, accepted_at: null }, "提出の記録を取り消しました"); }
+function undoAccepted() { if (confirm("「受け付けた」の記録を取り消しますか？")) patchSubmit({ accepted_at: null }, "受付の記録を取り消しました"); }
 
 // ── ⑥ 発行 / 改訂 ───────────────────────────────────────────────────────
 function openIssue() {
@@ -1329,40 +1569,20 @@ async function doIssue() {
       backupInvoiceId = invoiceId;
       const dr = await rDel(`/billing_invoice_lines?invoice_id=eq.${invoiceId}`);
       if (!dr.ok) { backupLines = null; throw new Error("旧明細の削除に失敗しました。もう一度お試しください"); }
-    } else if (sel.existingDraftId) {
-      invoiceId = sel.existingDraftId;
-      const dr = await rDel(`/billing_invoice_lines?invoice_id=eq.${invoiceId}`);
-      if (!dr.ok) throw new Error("下書き明細の削除に失敗しました。もう一度お試しください");
     } else {
-      const ir = await rPost(`/billing_invoices`, {
-        company_id: cu.companyId,
-        invoice_type: sel.type === "joyo" ? "joyo_other" : "ukeoi",
-        prime_contractor_id: sel.site.prime_contractor_id, site_id: sel.site.id,
-        period_start: sel.periodStart, period_end: sel.periodEnd,
-        tax_category: "taxable", status: "draft",
-      });
-      if (!ir.ok) { console.error("[draft]", ir.status, await ir.text().catch(()=> "")); throw new Error("下書きの作成に失敗しました"); }
-      invoiceId = (await ir.json())[0].id;
-      sel.existingDraftId = invoiceId;   // 発行に失敗しても次の「発行する」で同じ下書きを再利用（孤児の下書きを増やさない）
+      const hadDraft = !!sel.existingDraftId;
+      invoiceId = await ensureDraftRow();
+      if (hadDraft) {
+        const dr = await rDel(`/billing_invoice_lines?invoice_id=eq.${invoiceId}`);
+        if (!dr.ok) throw new Error("下書き明細の削除に失敗しました。もう一度お試しください");
+      }
     }
-    // 1.5 元請の必須欄（工事番号/注文番号など）を保存（列未適用でも発行は止めない）
+    // 1.5 元請の必須欄（工事番号/注文番号など）を保存（列未適用でも発行は止めない）。下書きの覚え書き（_draft）は消す
     sel.extraFields = sel.extraOverride || collectExtraFields();
-    const xr = await rPatch(`/billing_invoices?id=eq.${invoiceId}`, { extra_fields: sel.extraFields });
+    const xr = await rPatch(`/billing_invoices?id=eq.${invoiceId}`, { extra_fields: sel.extraFields, ...(isRevise ? {} : { invoice_type: sel.type === "joyo" ? "joyo_other" : "ukeoi" }) });
     if (!xr.ok) console.error("[extra]", xr.status);
     // 2. 明細（種類で分岐）。常用は複数工種＝複数行。調整行は mode='direct' で末尾に。金額はサーバ(issue_invoice)が確定。
-    const baseLines = sel.type === "joyo"
-      ? sel.lines.map((l, i) => ({
-          company_id: cu.companyId, invoice_id: invoiceId, site_id: sel.site.id,
-          work_type_id: l.workTypeId, mode: "A1_unit", description: l.workTypeName,
-          jinku_full: l.ff, jinku_half: l.fh, unit_price: l.unitPrice, half_price: l.halfPrice,
-          material_amount: l.material, sort_order: i }))
-      : [{ company_id: cu.companyId, invoice_id: invoiceId, site_id: sel.site.id,
-          work_type_id: sel.contract.work_type_id, mode: "A2_rate", description: sel.workLabel,
-          contract_id: sel.contract.id, progress_pct: sel.pct, amount: sel.amount, sort_order: 0 }];
-    const adjLines = (sel.adjustments ?? []).map((a, i) => ({
-      company_id: cu.companyId, invoice_id: invoiceId, site_id: sel.site.id,
-      mode: "direct", description: a.label, amount: a.amount, sort_order: baseLines.length + i }));
-    const lines = baseLines.concat(adjLines);
+    const lines = buildLines(invoiceId);
     const lr = await rPost(`/billing_invoice_lines`, lines, "return=minimal");
     if (!lr.ok) { console.error("[line]", lr.status, await lr.text().catch(()=> "")); throw new Error("明細の作成に失敗しました"); }
 
@@ -1385,6 +1605,7 @@ async function doIssue() {
     document.getElementById("done-no").textContent = "請求書番号　No. " + (inv.invoice_number ?? "-");
     document.getElementById("done-ctx").textContent = `${sel.primeName}　御中 ／ ${sel.site.name}`;
     document.getElementById("done-total").textContent = fmt(inv.total_amount ?? sel.total);
+    renderDoneSubmit(isRevise ? null : await setDueFromPrime(invoiceId, sel.site.prime_contractor_id, sel.periodEnd));
     showScreen("done");
     document.getElementById("back-btn").style.display = "none";
     await loadInvoices();
@@ -1788,6 +2009,21 @@ async function openPdfFromQuery() {
   if (detailInv && detailInv.id === id) await openPrint();
 }
 
+// ダッシュボードの「今日すること」から開いたとき：?open=請求ID（下書きは続きから・発行済みは詳細）／?new=1（現場を選ぶ所から）
+async function openFromQuery() {
+  const q = new URLSearchParams(location.search);
+  if (!cu || !cu.canBill) return;
+  const id = q.get("open");
+  if (id && /^[0-9a-f-]{36}$/i.test(id)) {
+    const r = await rGet(`/billing_invoices?id=eq.${id}&select=status`);
+    const row = r.ok ? (await r.json())[0] : null;
+    if (!row) return;
+    if (row.status === "draft") await resumeDraft(id); else await openDetail(id);
+    return;
+  }
+  if (q.get("new") === "1") await startNew();
+}
+
 // ── ⑦ マスタ設定（④c）──────────────────────────────────────────────────
 const rPatch = (p, b) => FLA.rest(p, { method:"PATCH", headers:{ "Content-Type":"application/json", "Prefer":"return=minimal" }, body: JSON.stringify(b) });
 
@@ -1801,9 +2037,10 @@ function openMaster() { showScreen("master"); }
 // ── 元請（請求先） ──
 async function openPrimes() {
   const [pr, sr] = await Promise.all([
-    rGet(`/prime_contractors?company_id=eq.${cu.companyId}&select=id,name,closing_day,registration_number,invoice_template_ref,required_fields&order=name`),
+    rGet(`/prime_contractors?company_id=eq.${cu.companyId}&select=id,name,closing_day,registration_number,invoice_template_ref,required_fields${submitCols ? ",submit_month_offset,submit_day,submit_method,submit_note" : ""}&order=name`),
     rGet(`/sites?company_id=eq.${cu.companyId}&status=eq.active&select=id,name,prime_contractor_id&order=name`),
   ]);
+  if (submitCols && pr.status === 400) { submitCols = false; return openPrimes(); }
   if (!pr.ok || !sr.ok) { toast("取得に失敗しました", true); return; }
   md.primes = await pr.json(); md.msites = await sr.json();
   const el = document.getElementById("mp-list");
@@ -1812,7 +2049,7 @@ async function openPrimes() {
     const req = (p.required_fields?.fields || []).join("・") || "なし";
     return `<div class="card tap" onclick="openPrimeForm('${p.id}')"><div class="m-row">
       <div class="m-main"><div class="m-title">${esc(p.name)}</div>
-        <div class="m-sub">締め日: ${closingLabel(p.closing_day)} ／ 書式: ${p.invoice_template_ref ? "指定書式" : "標準"} ／ 必須: ${esc(req)}<br>対応現場: ${esc(sites)}</div></div>
+        <div class="m-sub">締め日: ${closingLabel(p.closing_day)} ／ 書式: ${p.invoice_template_ref ? "指定書式" : "標準"} ／ 必須: ${esc(req)}${submitCols ? "<br>提出期限: " + esc(dueRuleLabel(p.submit_month_offset, p.submit_day)) + (p.submit_method ? "・" + esc(SUBMIT_METHODS[p.submit_method] || "") : "") : ""}<br>対応現場: ${esc(sites)}</div></div>
       <div class="chev">›</div>
     </div></div>`;
   }).join("") : '<div class="empty">元請はまだ登録されていません。<br>「＋ 元請を追加」から始めてください。</div>';
@@ -1828,6 +2065,14 @@ function openPrimeForm(id) {
   document.getElementById("pf-fmt").value = p.invoice_template_ref ? "custom" : "standard";
   const req = p.required_fields?.fields || [];
   REQ_FIELDS.forEach((f, i) => { document.getElementById("pf-req" + i).checked = req.includes(f); });
+  document.getElementById("pf-submit-label").style.display = submitCols ? "" : "none";
+  document.getElementById("pf-submit-card").style.display = submitCols ? "" : "none";
+  const dayEl = document.getElementById("pf-sub-day");
+  if (dayEl.options.length < 3) dayEl.innerHTML = '<option value="">—</option>' + Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}">${i + 1}日</option>`).join("") + '<option value="31">末日</option>';
+  document.getElementById("pf-sub-off").value = p.submit_month_offset != null ? String(p.submit_month_offset) : "";
+  dayEl.value = p.submit_day != null ? String(p.submit_day) : "";
+  document.getElementById("pf-sub-method").value = p.submit_method ?? "";
+  setv("pf-sub-note", p.submit_note ?? "");
   document.getElementById("pf-sites").innerHTML = md.msites.length ? md.msites.map(s => {
     const mine = md.editPrime && String(s.prime_contractor_id) === String(p.id);
     const other = s.prime_contractor_id && !mine;
@@ -1847,6 +2092,12 @@ async function savePrime() {
     invoice_template_ref: document.getElementById("pf-fmt").value === "custom" ? (md.editPrime?.invoice_template_ref || "custom") : null,
     required_fields: { fields: REQ_FIELDS.filter((f, i) => document.getElementById("pf-req" + i).checked) },
   };
+  if (submitCols) {
+    const off = document.getElementById("pf-sub-off").value, day = document.getElementById("pf-sub-day").value;
+    if ((off === "") !== (day === "")) { toast("提出期限は「何月の」と「何日」を両方えらんでください（決まっていなければ両方空に）", true); return; }
+    Object.assign(body, { submit_month_offset: off === "" ? null : parseInt(off, 10), submit_day: day === "" ? null : parseInt(day, 10),
+      submit_method: document.getElementById("pf-sub-method").value || null, submit_note: getv("pf-sub-note").trim() || null });
+  }
   let primeId;
   if (md.editPrime) {
     const r = await rPatch(`/prime_contractors?id=eq.${md.editPrime.id}`, body);
@@ -2063,6 +2314,7 @@ async function saveProfile() {
 // ── マスタ用小物 ──
 function getv(id) { return document.getElementById(id).value || ""; }
 function setv(id, v) { document.getElementById(id).value = v; }
+function dueRuleLabel(off, day) { if (off == null || day == null) return "未設定"; return ["同じ月の", "翌月の", "翌々月の", "3か月後の"][off] + (day >= 31 ? "末日" : day + "日"); }
 function closingLabel(d) { return d == null ? "未設定" : d >= 28 ? "末日" : d + "日"; }
 function fmtNumInput(id) {
   const el = document.getElementById(id);

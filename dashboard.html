@@ -164,6 +164,26 @@
     .absrow .seg button{flex:1;min-height:40px;}
     .absrow .seg button.on{background:#8f2617;}
     .skip{color:#8a887f;text-decoration:line-through;}
+    /* 新しいホーム（2026-12-15・段階1）：今日すること → 請求の進み具合 → お金のタイル */
+    .today{border:1px solid #f0c8c2;}
+    .today.calm{border:1px solid var(--line);}
+    .trow{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);}
+    .trow:last-child{border-bottom:none;}
+    .trow .tm{flex:1;min-width:0;}
+    .trow .tn{font-size:13px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .trow .ts{font-size:11px;color:var(--sub);margin-top:1px;line-height:1.45;}
+    .trow .ta{font-size:11.5px;font-weight:bold;white-space:nowrap;color:var(--ink);}
+    .tgo{flex-shrink:0;font-size:12px;font-weight:bold;padding:8px 11px;border-radius:var(--r-sm);background:var(--acc);color:#fff;border:none;font-family:inherit;cursor:pointer;text-decoration:none;white-space:nowrap;}
+    .tgo.g{background:#fff;color:var(--acc);border:1px solid var(--acc);}
+    .flow{display:grid;gap:4px;margin-top:4px;}
+    .flow .st{background:var(--bg);border-radius:var(--r-sm);padding:7px 2px;text-align:center;cursor:pointer;}
+    .flow .st .k{font-size:10px;color:var(--sub);line-height:1.3;}
+    .flow .st .v{font-size:17px;font-weight:bold;margin-top:2px;}
+    .flow .st.hot{background:#fdf4e0;} .flow .st.hot .v{color:#a8781a;}
+    .flow .st.bad{background:#fdecea;} .flow .st.bad .v{color:var(--warn);}
+    .flow .st.zero .v{color:#c9c6ba;}
+    .flowmsg{font-size:12.5px;line-height:1.55;margin-top:8px;}
+    body.support-mode .tgo{pointer-events:none;opacity:.55;}
   </style>
 </head>
 <body>
@@ -184,9 +204,10 @@
 
 <!-- ── ホーム ─────────────────────────────────────────────── -->
 <div class="screen" id="s-home">
+  <div id="todo-card"></div>
+  <div id="flow-card"></div>
   <div class="c" id="tiles"></div>
   <div id="ar-card"></div>
-  <div id="todo-card"></div>
   <div class="tabs">
     <div class="tab on" id="tab-money" onclick="setTab('money')">お金</div>
     <div class="tab" id="tab-sites" onclick="setTab('sites')">現場</div>
@@ -229,6 +250,10 @@ let calc = [];               // 現場ごとの集計
 let sum  = {};               // 会社サマリー
 let todos = [];              // 要対応
 let fy = null, tab = "money", screen = "home", leadDraft = null, sortMode = "margin";
+let submitCols = true;       // 請求書の提出・受付の欄が DB にあるか
+const INV_COLS = "id,site_id,prime_contractor_id,status,invoice_type,invoice_number,period_start,period_end,subtotal_amount,total_amount,issued_at,paid_on";
+// 請求の画面を、開きたい所から開く（?open=請求ID／?new=1）。運営の見るだけでは support を付けたまま
+function billLink(q) { return q ? BILL_URL + (BILL_URL.includes("?") ? "&" : "?") + q : BILL_URL; }
 
 const rGet   = (p)          => FLA.rest(p);
 // 運営の「見るだけ」では書き込みを送らない（DB 側でも読むことしかできない）
@@ -288,7 +313,7 @@ async function loadAll() {
     rGet(`/company_settings?company_id=eq.${c}&select=closing_day,fiscal_year_start_month,low_margin_pct,backlog_alert_months,labor_cost_per_day`),
     rGet(`/sites?company_id=eq.${c}&select=id,name,status,created_at,target_margin_pct,prime_contractor_id,prime_contractors(id,name,closing_day,payment_month_offset,payment_day)&order=name`),
     rGet(`/construction_contracts?company_id=eq.${c}&select=id,site_id,prime_contractor_id,contract_amount,status,title`),
-    rGet(`/billing_invoices?company_id=eq.${c}&status=neq.void&select=id,site_id,prime_contractor_id,status,invoice_type,invoice_number,period_start,period_end,subtotal_amount,total_amount,issued_at,paid_on&order=period_end`),
+    rGet(`/billing_invoices?company_id=eq.${c}&status=neq.void&select=${INV_COLS}${submitCols ? ",submit_due_on,submitted_at,accepted_at" : ""}&order=period_end`),
     rGet(`/billing_invoice_lines?company_id=eq.${c}&mode=eq.A2_rate&select=contract_id,amount,billing_invoices!inner(status)&billing_invoices.status=eq.issued`),
     rGet(`/site_payment_plans?company_id=eq.${c}&select=id,site_id,category,planned_amount`),
     rGet(`/site_payment_months?company_id=eq.${c}&select=id,plan_id,month,amount,is_paid&order=month`),
@@ -299,6 +324,8 @@ async function loadAll() {
     // 作業員ごとの日給は、管理者・請求権限の人だけが読める別の表（2026-10 worker_labor_costs）
     rGet(`/worker_labor_costs?company_id=eq.${c}&select=worker_id,labor_cost_per_day`),
   ]);
+  // 提出・受付の欄（migration 20261215120000）がまだ無い DB では、欄なしで読み直す
+  if (submitCols && ir.status === 400) { submitCols = false; return loadAll(); }
   if (!sr.ok || !cr.ok || !ir.ok) return fail("データの取得に失敗しました。時間をおいて開き直してください。");
 
   if (gr.ok) {
@@ -510,12 +537,33 @@ function buildSummary() {
           ar, lateCollected, lateList, salesPaidFY, salesUnpaidFY: salesFY - salesPaidFY, line };
 }
 
+// 今日すること（要対応）。並びは「急ぐ順」＝期限切れの提出 → 入金遅延 → 期限が近い提出 → 下書き → 請求漏れ → 受付待ち → 未提出 → 低採算 → 仕事量
+const TODO_ORDER = { sublate:0, overdue:1, subsoon:2, draft:3, unbilled:4, subwait:5, nosub:6, low:7, backlog:8 };
 function buildTodos() {
   const y = fy ?? currentFy();
+  const td = today();
   todos = [];
   calc.filter(x => x.unbilled && (x.fy === y || x.isActive)).forEach(x => todos.push({
     kind:"unbilled", label:"請求漏れ", name:x.site.name, sub:`${fmtDate(x.periodStart)}〜${fmtDate(x.periodEnd)}締め分`,
-    amount:null, siteId:x.site.id }));
+    amount:null, siteId:x.site.id, act:"つくる", href:billLink("new=1") }));
+  calc.filter(x => x.draftOnly).forEach(x => {
+    const d = db.invoices.find(i => i.site_id === x.site.id && i.period_end === x.periodEnd && i.status === "draft");
+    todos.push({ kind:"draft", label:"下書き", name:x.site.name, sub:`${fmtDate(x.periodEnd)}締め分・途中まで入力ずみ`,
+      amount:null, siteId:x.site.id, act:"続ける", href:billLink(d ? "open=" + d.id : "") });
+  });
+  if (submitCols) db.invoices.filter(i => i.status === "issued" && !i.paid_on && !i.submitted_at).forEach(i => {
+    const name = primeOf(i)?.name ?? "元請未設定";
+    const amount = i.total_amount || i.subtotal_amount || 0;
+    const base = { name, amount, invId:i.id, href:billLink("open=" + i.id) };
+    if (!i.submit_due_on) { todos.push({ ...base, kind:"nosub", label:"未提出", sub:`${fmtDate(i.period_end)}締め分・提出期限なし`, act:"記録" }); return; }
+    const left = daysBetween(td, i.submit_due_on);
+    if (left < 0) todos.push({ ...base, kind:"sublate", label:"提出期限切れ", sub:`${fmtDate(i.period_end)}締め分・期限${fmtDate(i.submit_due_on)}から${-left}日`, act:"記録" });
+    else if (left <= 3) todos.push({ ...base, kind:"subsoon", label:"提出期限", sub:`${fmtDate(i.period_end)}締め分・${left === 0 ? "今日まで" : "あと" + left + "日（" + fmtDate(i.submit_due_on) + "）"}`, act:"記録" });
+    else todos.push({ ...base, kind:"nosub", label:"未提出", sub:`${fmtDate(i.period_end)}締め分・期限${fmtDate(i.submit_due_on)}`, act:"記録" });
+  });
+  if (submitCols) db.invoices.filter(i => i.status === "issued" && !i.paid_on && i.submitted_at && !i.accepted_at).forEach(i => todos.push({
+    kind:"subwait", label:"受付待ち", name:(primeOf(i)?.name ?? "元請未設定"), sub:`${fmtDate(i.period_end)}締め分・${fmtDate(String(i.submitted_at).slice(0,10))}に提出`,
+    amount:(i.total_amount || i.subtotal_amount || 0), invId:i.id, act:"確認", href:billLink("open=" + i.id) }));
   db.invoices.filter(i => i.status === "issued" && !i.paid_on).forEach(i => {
     const due = dueDateOf(i);
     if (due && due < today()) todos.push({ kind:"overdue", label:"入金遅延", name:(primeOf(i)?.name ?? "元請未設定"),
@@ -528,6 +576,21 @@ function buildTodos() {
   if (sum.monthsOfWork != null && sum.monthsOfWork < cfg.backlogMonths) todos.push({
     kind:"backlog", label:"仕事量", name:"受注残＋見込みが少なめ",
     sub:`約 ${sum.monthsOfWork.toFixed(1)}ヶ月分（目安 ${cfg.backlogMonths}ヶ月）`, amount:null });
+  todos.sort((a,b) => (TODO_ORDER[a.kind] ?? 9) - (TODO_ORDER[b.kind] ?? 9));
+}
+
+// 請求の進み具合 ＝ つくる → 下書き → 未提出 → 受付待ち → 入金待ち。一番大事な1つを文で出す
+function flowCounts() {
+  const issuedOpen = db.invoices.filter(i => i.status === "issued" && !i.paid_on);
+  const c = {
+    make:  calc.filter(x => x.unbilled).length,
+    draft: calc.filter(x => x.draftOnly).length,
+    nosub: submitCols ? issuedOpen.filter(i => !i.submitted_at).length : 0,
+    wait:  submitCols ? issuedOpen.filter(i => i.submitted_at && !i.accepted_at).length : 0,
+    pay:   submitCols ? issuedOpen.filter(i => i.accepted_at).length : issuedOpen.length,
+  };
+  c.late = submitCols ? issuedOpen.filter(i => !i.submitted_at && i.submit_due_on && i.submit_due_on < today()).length : 0;
+  return c;
 }
 
 function buildYears() {
@@ -547,7 +610,7 @@ function setTab(t) { tab = t; ["money","sites","primes","reports"].forEach(k => 
 function go(name) {
   screen = name;
   ["home","payin","todo","leads","leadform","settings","bulk"].forEach(k => document.getElementById("s-"+k).classList.toggle("on", k===name));
-  const titles = { home:"ダッシュボード", payin:"入金予定", todo:"要対応", leads:"見込み案件", leadform:"見込み案件", settings:"ダッシュボードの設定", bulk:"日報をまとめて登録" };
+  const titles = { home:"ダッシュボード", payin:"入金予定", todo:"今日すること", leads:"見込み案件", leadform:"見込み案件", settings:"ダッシュボードの設定", bulk:"日報をまとめて登録" };
   document.getElementById("h-title").textContent = titles[name];
   document.getElementById("btn-back").style.display = name === "home" ? "none" : "inline-block";
   document.getElementById("btn-settings").style.display = name === "home" ? "inline-block" : "none";
@@ -561,7 +624,40 @@ function go(name) {
 }
 
 // ── 描画: ホーム ───────────────────────────────────────────────────────
-function render() { renderTiles(); renderTodoCard(); renderTab(); }
+function render() { renderTodoCard(); renderFlow(); renderTiles(); renderTab(); }
+
+function renderFlow() {
+  const el = document.getElementById("flow-card");
+  if (!db.sites.length && !db.invoices.length) { el.innerHTML = ""; return; }
+  const c = flowCounts();
+  const st = (n, cls, label, onclk) => `<div class="st ${n ? cls : "zero"}" onclick="${onclk}"><div class="k">${label}</div><div class="v">${n}</div></div>`;
+  const steps = st(c.make, "hot", "つくる", "go('todo')") + st(c.draft, "hot", "下書き", "go('todo')") +
+    (submitCols ? st(c.nosub, c.late ? "bad" : "hot", "未提出", "go('todo')") + st(c.wait, "", "受付待ち", "go('todo')") : "") +
+    st(c.pay, "", "入金待ち", "go('payin')");
+  let msg;
+  if (c.late) msg = `<b style="color:var(--warn)">提出期限を過ぎた請求書が${c.late}枚あります。</b>出したら「提出した」を押してください。`;
+  else if (c.make) msg = `今月の請求をつくる現場が<b>${c.make}件</b>あります。`;
+  else if (c.draft) msg = `途中の下書きが<b>${c.draft}件</b>あります。続きから仕上げてください。`;
+  else if (c.nosub) msg = `発行して、まだ出していない請求書が<b>${c.nosub}枚</b>あります。`;
+  else if (c.wait) msg = `元請の受付を待っている請求書が${c.wait}枚あります。`;
+  else if (c.pay) msg = `あとは入金を待つだけです（${c.pay}枚）。`;
+  else msg = "今の締めの請求は、全部おわっています。";
+  el.innerHTML = `<div class="c"><div class="c-t"><b>🧾 請求の進み具合</b><a class="lnk" href="${billLink("")}" style="text-decoration:none">請求を開く ›</a></div>
+    <div class="flow" style="grid-template-columns:repeat(${submitCols ? 5 : 3},minmax(0,1fr))">${steps}</div>
+    <div class="flowmsg">${msg}</div></div>`;
+}
+// 今日することの1行（金額があっても説明を隠さない・右に次の一手のボタン）
+function todoRowHtml(t) {
+  const pill = t.kind === "subwait" ? "p-mut" : ["low","backlog","draft","nosub"].includes(t.kind) ? "p-cau" : "p-warn";
+  let btn = "";
+  if (t.href) btn = `<a class="tgo${t.kind === "subwait" || t.kind === "nosub" ? " g" : ""}" href="${t.href}">${esc(t.act)}</a>`;
+  else if (t.kind === "overdue") btn = `<button class="tgo g" onclick="go('todo')">見る</button>`;
+  else if (t.kind === "low") btn = `<button class="tgo g" onclick="setTab('sites')">見る</button>`;
+  else if (t.kind === "backlog") btn = `<button class="tgo g" onclick="go('leads')">見る</button>`;
+  const amt = t.amount != null ? `　<span class="ta">${fmt(t.amount)}</span>` : "";
+  return `<div class="trow"><span class="pill ${pill}">${esc(t.label)}</span>
+    <div class="tm"><div class="tn">${esc(t.name)}</div><div class="ts">${esc(t.sub)}${amt}</div></div>${btn}</div>`;
+}
 
 function renderTiles() {
   const gross = sum.hasPaySite || sum.laborFY > 0
@@ -640,18 +736,22 @@ function lineChartSvg(rows) {
 
 function renderTodoCard() {
   const el = document.getElementById("todo-card");
-  if (!todos.length) {
-    el.innerHTML = `<div class="c"><div class="c-t"><b style="color:var(--ok-ink)">要対応はありません</b></div>
-      <div class="note">請求漏れ・入金遅延・低採算の現場は見つかりませんでした。</div></div>`;
+  // まだ何も登録していない会社（現場も請求も0）＝最初にすることを案内する
+  if (!db.sites.length && !db.invoices.length) {
+    el.innerHTML = `<div class="c today calm"><div class="c-t"><b>👋 はじめに</b></div>
+      <div class="setup"><b>まず現場と元請を登録しましょう</b>LINE で日報を送ると現場ができます。請求の画面の「マスタ」で元請・締め日・単価を入れると、毎月の請求がここに出てきます。</div>
+      <a class="btn" href="${billLink("")}" style="text-decoration:none">請求の画面を開く</a></div>`;
     return;
   }
-  el.innerHTML = `<div class="c" style="border:1px solid #f0c8c2">
-    <div class="c-t"><b style="color:var(--warn)">要対応 ${todos.length}件</b><span class="lnk" onclick="go('todo')">すべて見る ›</span></div>
-    ${todos.slice(0,3).map(t => `<div class="row">
-      <span class="pill ${t.kind==="low"||t.kind==="backlog"?"p-cau":"p-warn"}">${esc(t.label)}</span>
-      <span class="nm">${esc(t.name)}</span>
-      <span class="${t.amount!=null?"am":"mt"}">${t.amount!=null?fmt(t.amount):esc(t.sub)}</span></div>`).join("")}
-    ${todos.length>3?`<div class="row"><span class="mt">ほか ${todos.length-3}件</span></div>`:""}
+  if (!todos.length) {
+    el.innerHTML = `<div class="c today calm"><div class="c-t"><b style="color:var(--ok-ink)">✓ 今日することはありません</b></div>
+      <div class="note">請求漏れ・下書き・提出・入金遅延・低採算は見つかりませんでした。</div></div>`;
+    return;
+  }
+  el.innerHTML = `<div class="c today">
+    <div class="c-t"><b style="color:var(--warn)">今日すること ${todos.length}件</b><span class="lnk" onclick="go('todo')">すべて見る ›</span></div>
+    ${todos.slice(0,5).map(todoRowHtml).join("")}
+    ${todos.length>5?`<div class="trow"><span class="ts">ほか ${todos.length-5}件</span></div>`:""}
   </div>`;
 }
 
@@ -1290,13 +1390,16 @@ function renderPayin() {
 // ── 描画: 要対応 ───────────────────────────────────────────────────────
 function renderTodo() {
   const el = document.getElementById("todo-body");
-  if (!todos.length) { el.innerHTML = `<div class="c"><div class="empty">要対応はありません。<br>請求漏れ・入金遅延・低採算の現場は見つかりませんでした。</div></div>`; return; }
+  if (!todos.length) { el.innerHTML = `<div class="c"><div class="empty">今日することはありません。<br>請求漏れ・下書き・提出・入金遅延・低採算は見つかりませんでした。</div></div>`; return; }
   el.innerHTML = todos.map(t => {
-    const head = `<div class="c-t"><b style="color:${t.kind==="low"||t.kind==="backlog"?"#a8781a":"var(--warn)"}">${esc(t.label)}</b><span>${esc(t.sub)}</span></div>`;
+    const head = `<div class="c-t"><b style="color:${["low","backlog","draft","nosub","subwait"].includes(t.kind)?"#a8781a":"var(--warn)"}">${esc(t.label)}</b><span>${esc(t.sub)}</span></div>`;
     const row = `<div class="row" style="border-bottom:none"><span class="nm">${esc(t.name)}</span>${t.amount!=null?`<span class="am">${fmt(t.amount)}</span>`:""}</div>`;
     let act = "";
-    if (t.kind === "unbilled") act = `<a class="btn" href="${BILL_URL}" style="text-decoration:none">請求をつくる</a>`;
-    if (t.kind === "overdue")  act = `<button class="btn" onclick="markPaid('${t.invId}')">入金済みにする</button> <a class="btn g" href="${BILL_URL}" style="text-decoration:none">請求書を見る</a>`;
+    if (t.kind === "unbilled") act = `<a class="btn" href="${billLink("new=1")}" style="text-decoration:none">請求をつくる</a>`;
+    if (t.kind === "draft")    act = `<a class="btn" href="${t.href}" style="text-decoration:none">下書きの続きから</a>`;
+    if (["sublate","subsoon","nosub"].includes(t.kind)) act = `<a class="btn" href="${t.href}" style="text-decoration:none">提出したら記録する</a>`;
+    if (t.kind === "subwait")  act = `<a class="btn g" href="${t.href}" style="text-decoration:none">受付を記録する</a>`;
+    if (t.kind === "overdue")  act = `<button class="btn" onclick="markPaid('${t.invId}')">入金済みにする</button> <a class="btn g" href="${billLink("open=" + t.invId)}" style="text-decoration:none">請求書を見る</a>`;
     if (t.kind === "low")      act = `<button class="btn g" onclick="go('home');setTab('sites')">現場の支払を見る</button>`;
     if (t.kind === "backlog")  act = `<button class="btn g" onclick="go('leads')">見込み案件を見る</button>`;
     return `<div class="c">${head}${row}<div>${act}</div></div>`;
