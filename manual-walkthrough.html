@@ -109,8 +109,8 @@ const menuMock = (hl) => `
 const COURSES = {
   nippo: { name: "日報を出す", slides: [
     { c: "トーク画面の下のメニューから「日報報告」をタップします。", s: menuMock("report") },
-    { c: "報告の種類を選びます。前日と同じ内容なら「昨日と同じ」で一発登録できます。今回は「通常報告」。",
-      s: `<div class="bub me">日報報告</div><div class="fcard"><div class="t">報告の種類を選んでください</div><div class="fchips"><div class="fchip">昨日と同じ</div><div class="fchip hl">通常報告</div><div class="fchip">休み</div></div><div class="fchips" style="margin-top:6px"><div class="fchip gray">✖ キャンセル</div></div></div>` },
+    { c: "報告の種類を選びます。前回と同じ勤務（現場と終日/半日）なら「前回と同じ」で登録できます。異常・引き継ぎは入りません。今回は「通常報告」。",
+      s: `<div class="bub me">日報報告</div><div class="fcard"><div class="t">報告の種類を選んでください</div><div class="fchips"><div class="fchip">前回と同じ</div><div class="fchip hl">通常報告</div><div class="fchip">休み</div></div><div class="fchips" style="margin-top:6px"><div class="fchip gray">✖ キャンセル</div></div></div>` },
     { c: "現場をタップで選びます。一覧にない現場は「＋新しい現場」から追加できます。",
       s: `<div class="bub me">通常報告</div><div class="fcard"><div class="t">現場を選んでください</div><div class="fchips"><div class="fchip hl">〇〇現場</div><div class="fchip">△△ビル</div></div><div class="fchips" style="margin-top:6px"><div class="fchip gray">＋ 新しい現場</div></div></div>` },
     { c: "勤務区分を選びます。半日のときは理由（天候・元請指示など）も選びます。",
@@ -135,8 +135,8 @@ const COURSES = {
   dairi: { name: "ほかの人の日報を入れる", slides: [
     { c: "許可された人が「日報報告」を押すと、最初に「誰の日報を入れますか？」と出ます。自分の分なら「自分の日報」。",
       s: `<div class="bub me">日報報告</div><div class="fcard"><div class="t">誰の日報を入れますか？</div><div class="fchips"><div class="fchip gray">自分の日報</div><div class="fchip hl">〇〇 一郎</div><div class="fchip">△△ 二郎</div></div><div class="fchips" style="margin-top:6px"><div class="fchip gray">✖ キャンセル</div></div></div>` },
-    { c: "相手を選ぶと「〇〇さんの日報です」と出ます。ここからはいつもの日報と同じ。昨日と同じ・休み・下請けも使えます。",
-      s: `<div class="bub me">〇〇 一郎</div><div class="fcard"><div class="t">👤 〇〇 一郎さんの日報です。<br>報告の種類を選んでください</div><div class="fchips"><div class="fchip">昨日と同じ</div><div class="fchip hl">通常報告</div><div class="fchip">休み</div></div></div>` },
+    { c: "相手を選ぶと「〇〇さんの日報です」と出ます。ここからはいつもの日報と同じ。前回と同じ・休み・下請けも使えます。",
+      s: `<div class="bub me">〇〇 一郎</div><div class="fcard"><div class="t">👤 〇〇 一郎さんの日報です。<br>報告の種類を選んでください</div><div class="fchips"><div class="fchip">前回と同じ</div><div class="fchip hl">通常報告</div><div class="fchip">休み</div></div></div>` },
     { c: "登録すると「〇〇さんの分として登録しました」と出ます。その人の日報として残り、誰が入れたかも記録されます。",
       s: `<div class="bub me">完了</div><div class="bub bot">👤 〇〇 一郎さんの分として登録しました<br>✅ 本日の報告を登録しました。<br>代わりに入れた日報の修正は、管理者に頼んでください</div>` },
     { c: "代わりに入れた日報は LINE からは直せません。間違えたときは管理者に直してもらってください。選べるのは同じ会社の人だけです。",

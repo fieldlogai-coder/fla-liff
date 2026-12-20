@@ -792,7 +792,7 @@ function chatStart() {
   chatPhase = 1;
   chatPush({ html:'<div class="bub me">日報報告</div>' });
   chatPush({ html:'<div class="flexcard"><div class="t">報告の種類を選んでください</div><div class="fchips">' +
-    fchip("昨日と同じ","demoToast('デモでは「通常報告」で進めます')") + fchip("通常報告","chatPick(1)") + fchip("休み","demoToast('デモでは「通常報告」で進めます')") +
+    fchip("前回と同じ","demoToast('デモでは「通常報告」で進めます')") + fchip("通常報告","chatPick(1)") + fchip("休み","demoToast('デモでは「通常報告」で進めます')") +
     '</div><div class="fchips" style="margin-top:6px"><div class="fchip gray">✖ キャンセル</div></div></div>' });
   renderGuide();
 }
